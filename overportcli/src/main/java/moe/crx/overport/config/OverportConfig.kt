@@ -57,6 +57,8 @@ data class OverportConfig(
     var version: Int = 0,
     @SerialName("disable_controller_offset")
     var disableControllerOffset: Int = 0,
+    @SerialName("disable_parallel_views")
+    var disableParallelViews: Int = 0,
     @SerialName("force_passthrough")
     var forcePassthrough: Int = 0,
     @SerialName("disable_space_warp")

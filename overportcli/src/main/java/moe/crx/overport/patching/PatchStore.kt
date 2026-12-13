@@ -27,6 +27,7 @@ object PatchStore {
 
     init {
         register(PATCH_COPY_LIBRARIES)
+        register(PATCH_OPENXR_DISPATCHER)
         register(PATCH_COPY_OVRPLUGIN_VRAPI)
         register(PATCH_REPLACE_ICON_LABEL)
         register(PATCH_FIX_MIN_ANDROID_SDK)

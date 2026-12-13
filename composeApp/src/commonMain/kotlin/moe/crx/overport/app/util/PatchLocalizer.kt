@@ -9,6 +9,7 @@ import overportapp.composeapp.generated.resources.*
 object PatchLocalizer {
     val LOCALIZED_PATCHES = mapOf(
         PATCH_COPY_LIBRARIES to Res.string.patch_copy_libraries,
+        PATCH_OPENXR_DISPATCHER to Res.string.patch_openxr_dispatcher,
         PATCH_COPY_OVRPLUGIN_VRAPI to Res.string.patch_copy_ovrplugin_vrapi,
         PATCH_REPLACE_ICON_LABEL to Res.string.patch_replace_icon_label,
         PATCH_FIX_MIN_ANDROID_SDK to Res.string.patch_fix_min_android_sdk,
