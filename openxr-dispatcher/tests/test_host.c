@@ -64,6 +64,64 @@ static XrPath path(XrInstance inst, const char *s)
     return p;
 }
 
+static void test_grip(XrInstance inst, XrSession session, bool enabled)
+{
+    XrActionSet set = (XrActionSet)(uintptr_t)0x404;
+    XrActionCreateInfo ci = {XR_TYPE_ACTION_CREATE_INFO, NULL, "pose", XR_ACTION_TYPE_POSE_INPUT};
+    XrAction grip, aim;
+    XrResult r;
+    PFN_xrCreateAction create = (PFN_xrCreateAction)lookup(inst, "xrCreateAction", &r);
+    CHECK(create && r == XR_SUCCESS && (void *)create == sym("xrCreateAction"));
+    CHECK(create(set, &ci, &grip) == XR_SUCCESS);
+    CHECK(FN(xrCreateAction)(set, &ci, &aim) == XR_SUCCESS);
+    XrActionSuggestedBinding b[] = {
+        {grip, path(inst, "/user/hand/left/input/grip/pose")},
+        {grip, path(inst, "/user/hand/right/input/grip/pose")},
+        {aim, path(inst, "/user/hand/right/input/aim/pose")},
+    };
+    XrInteractionProfileSuggestedBinding sug = {XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING, NULL,
+                                                path(inst, "/interaction_profiles/oculus/touch_controller"), 1, b};
+    XrActionSpaceCreateInfo space = {XR_TYPE_ACTION_SPACE_CREATE_INFO, NULL, grip, XR_NULL_PATH,
+                                    {{0, 0, 0, 1}, {1, 2, 3}}};
+    XrSpace out;
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    CHECK(mock->action_space.poseInActionSpace.orientation.w == 1); /* unknown */
+    CHECK(FN(xrSuggestInteractionProfileBindings)(inst, &sug) == XR_SUCCESS);
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    const float h = 0.70710678f;
+    CHECK(fabsf(mock->action_space.poseInActionSpace.orientation.x - (enabled ? h : 0)) < 1e-5f);
+    CHECK(space.poseInActionSpace.orientation.w == 1 && mock->action_space.poseInActionSpace.position.y == 2);
+    sug.countSuggestedBindings = 3;
+    CHECK(FN(xrSuggestInteractionProfileBindings)(inst, &sug) == XR_SUCCESS);
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    CHECK(mock->action_space.poseInActionSpace.orientation.w == 1); /* ambiguous hand */
+    space.subactionPath = path(inst, "/user/hand/right");
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    CHECK(fabsf(mock->action_space.poseInActionSpace.orientation.y + (enabled ? h : 0)) < 1e-5f);
+    space.action = aim;
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    CHECK(mock->action_space.poseInActionSpace.orientation.w == 1); /* aim */
+    space.action = grip;
+    space.subactionPath = path(inst, "/user/hand/left");
+    space.poseInActionSpace.orientation = (XrQuaternionf){0, 0, h, h};
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    XrQuaternionf q = mock->action_space.poseInActionSpace.orientation;
+    CHECK(fabsf(q.x - (enabled ? 0.5f : 0)) < 1e-5f && fabsf(q.y + (enabled ? 0.5f : 0)) < 1e-5f);
+    CHECK(space.poseInActionSpace.orientation.z == h);
+    space.poseInActionSpace.orientation = (XrQuaternionf){0, 0, 0, 1};
+    b[2].action = grip;
+    sug.interactionProfile = path(inst, "/interaction_profiles/bytedance/pico4_controller");
+    CHECK(FN(xrSuggestInteractionProfileBindings)(inst, &sug) == XR_ERROR_PATH_UNSUPPORTED);
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    CHECK(fabsf(mock->action_space.poseInActionSpace.orientation.x - (enabled ? h : 0)) < 1e-5f);
+    sug.interactionProfile = path(inst, "/interaction_profiles/oculus/touch_controller");
+    CHECK(FN(xrSuggestInteractionProfileBindings)(inst, &sug) == XR_SUCCESS);
+    CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
+    CHECK(mock->action_space.poseInActionSpace.orientation.w == 1); /* mixed grip and aim */
+    CHECK(FN(xrDestroyAction)(grip) == XR_SUCCESS);
+    CHECK(FN(xrDestroyActionSet)(set) == XR_SUCCESS);
+}
+
 int main(int argc, char **argv)
 {
     lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
@@ -344,7 +402,8 @@ int main(int argc, char **argv)
     nanosleep(&ts, NULL);
     CHECK(mock->haptic_calls == before); /* stopped */
 
-    CHECK(FN(xrDestroyAction)(act) == XR_ERROR_FUNCTION_UNSUPPORTED); /* mock has none; bookkeeping still runs */
+    CHECK(FN(xrDestroyAction)(act) == XR_ERROR_HANDLE_INVALID);
+    test_grip(inst, session, argc > 3 && !strcmp(argv[3], "calibrated"));
     CHECK(FN(xrDestroyInstance)(inst) == XR_SUCCESS);
     printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;

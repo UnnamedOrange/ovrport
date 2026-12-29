@@ -21,10 +21,24 @@ cat > "$store/data/test_pkg/files/liboverport.config.so" <<'JSON'
   /* OVRPort's parser accepts comments */
   "vibration_multiplier": 0.5, // halves every vibration
   "disable_space_warp": false,
+  "grip_rotation_left": "10,0,0",
+  "grip_rotation_right": "0,-90,0",
   "database": [] }
 JSON
-OVERPORT_FORCE_LOADER_PATH="$out/libmock_next.so" XD_PACKAGE=test_pkg XD_STORAGE="$store" \
-XD_PROP_debug_sys_ovrport_fixedtexturewidth=1440 XD_PROP_debug_sys_ovrport_cpulevel=2 \
-XD_PROP_persist_sys_ovrport_cpulevel=3 LD_LIBRARY_PATH="$out" \
-  "$out/test_host" "$out/libopenxr_loader.so" "$out/libmock_next.so"
+ln -sf libmock_next.so "$out/libmock_pico.so"
+for mode in generic calibrated disabled zero; do
+  mock="$out/libmock_pico.so"
+  left=90,0,0 right=NaN,0,0 disabled=0
+  case "$mode" in
+    generic) mock="$out/libmock_next.so" ;;
+    disabled) disabled=1 ;;
+    zero) left=0,0,0 right=0,0,0 ;;
+  esac
+  OVERPORT_FORCE_LOADER_PATH="$mock" XD_PACKAGE=test_pkg XD_STORAGE="$store" \
+  XD_PROP_debug_sys_ovrport_fixedtexturewidth=1440 XD_PROP_debug_sys_ovrport_cpulevel=2 \
+  XD_PROP_debug_sys_ovrport_gripleft="$left" XD_PROP_debug_sys_ovrport_gripright="$right" \
+  XD_PROP_debug_sys_ovrport_disablecontrolleroffset="$disabled" \
+  XD_PROP_persist_sys_ovrport_cpulevel=3 LD_LIBRARY_PATH="$out" \
+    "$out/test_host" "$out/libopenxr_loader.so" "$mock" "$mode"
+done
 rm -rf "$store"

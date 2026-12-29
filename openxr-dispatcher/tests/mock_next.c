@@ -261,6 +261,32 @@ static XrResult XRAPI_CALL m_suggest(XrInstance i, const XrInteractionProfileSug
     return XR_SUCCESS;
 }
 
+static XrResult XRAPI_CALL m_create_action(XrActionSet set, const XrActionCreateInfo *info, XrAction *action)
+{
+    (void)set;
+    static uintptr_t id = 0x1000;
+    *action = (XrAction)++id;
+    return info ? XR_SUCCESS : XR_ERROR_VALIDATION_FAILURE;
+}
+
+static XrResult XRAPI_CALL m_destroy_action(XrAction action)
+{
+    return (uintptr_t)action >= 0x1000 ? XR_SUCCESS : XR_ERROR_HANDLE_INVALID;
+}
+
+static XrResult XRAPI_CALL m_destroy_set(XrActionSet set)
+{
+    return set ? XR_SUCCESS : XR_ERROR_HANDLE_INVALID;
+}
+
+static XrResult XRAPI_CALL m_action_space(XrSession session, const XrActionSpaceCreateInfo *info, XrSpace *space)
+{
+    (void)session;
+    mock_state.action_space = *info;
+    *space = (XrSpace)(uintptr_t)0x555;
+    return XR_SUCCESS;
+}
+
 static XrResult XRAPI_CALL m_current_profile(XrSession s, XrPath u, XrInteractionProfileState *st)
 {
     (void)s;
@@ -313,6 +339,10 @@ static const struct {
     {"xrGetInstanceProperties", (void *)m_instance_props, 0},
     {"xrGetSystemProperties", (void *)m_system_props, 0},
     {"xrPollEvent", (void *)m_poll, 0},
+    {"xrCreateAction", (void *)m_create_action, 0},
+    {"xrDestroyAction", (void *)m_destroy_action, 0},
+    {"xrDestroyActionSet", (void *)m_destroy_set, 0},
+    {"xrCreateActionSpace", (void *)m_action_space, 0},
     {"xrCreateReferenceSpace", (void *)m_create_space, 0},
     {"xrDestroySpace", (void *)m_destroy_space, 0},
     {"xrLocateSpace", (void *)m_locate, 0},

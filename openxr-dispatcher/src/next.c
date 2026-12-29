@@ -89,7 +89,8 @@ const char *xd_next_name(void) { return g_name; }
 bool xd_is_pico_loader(void)
 {
     xd_next_load();
-    return strcasestr(g_name, "pico") != NULL;
+    const char *base = strrchr(g_name, '/');
+    return strcasestr(base ? base + 1 : g_name, "pico") != NULL;
 }
 
 /* ------------------------------------------------------------------ table */
@@ -222,8 +223,6 @@ FORWARD(xrBeginFrame, (XrSession s, const XrFrameBeginInfo *i), (s, i))
 FORWARD(xrStringToPath, (XrInstance i, const char *s, XrPath *p), (i, s, p))
 FORWARD(xrPathToString, (XrInstance i, XrPath p, uint32_t cap, uint32_t *n, char *b), (i, p, cap, n, b))
 FORWARD(xrCreateActionSet, (XrInstance i, const XrActionSetCreateInfo *c, XrActionSet *s), (i, c, s))
-FORWARD(xrDestroyActionSet, (XrActionSet s), (s))
-FORWARD(xrCreateAction, (XrActionSet s, const XrActionCreateInfo *c, XrAction *a), (s, c, a))
 FORWARD(xrAttachSessionActionSets, (XrSession s, const XrSessionActionSetsAttachInfo *i), (s, i))
 FORWARD(xrGetActionStateBoolean, (XrSession s, const XrActionStateGetInfo *i, XrActionStateBoolean *st), (s, i, st))
 FORWARD(xrGetActionStateFloat, (XrSession s, const XrActionStateGetInfo *i, XrActionStateFloat *st), (s, i, st))
@@ -249,7 +248,7 @@ PFN_xrVoidFunction xd_hook(enum xd_fn_id id)
         CORE(xrPollEvent) CORE(xrCreateSession) CORE(xrDestroySession) CORE(xrBeginSession) CORE(xrEndSession)
         CORE(xrCreateReferenceSpace) CORE(xrCreateActionSpace) CORE(xrLocateSpace)
         CORE(xrEnumerateViewConfigurationViews) CORE(xrCreateSwapchain) CORE(xrEndFrame) CORE(xrWaitFrame)
-        CORE(xrLocateViews)
+        CORE(xrLocateViews) CORE(xrCreateAction) CORE(xrDestroyActionSet)
         CORE(xrSuggestInteractionProfileBindings) CORE(xrGetCurrentInteractionProfile) CORE(xrDestroyAction)
         CORE(xrApplyHapticFeedback) CORE(xrStopHapticFeedback)
         EXT(xrGetOpenGLESGraphicsRequirementsKHR) EXT(xrGetVulkanInstanceExtensionsKHR)

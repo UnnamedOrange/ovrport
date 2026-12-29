@@ -18,7 +18,8 @@
  *  verbose_logging                 verboselogging        first calls and failures
  *  disable_space_warp              disablespacewarp      strip space-warp info from frames
  *  force_passthrough               forcepassthrough      passthrough behind the game
- *  disable_controller_offset       disablecontrolleroffset  read for compatibility, unused (no Pico grip offset)
+ *  disable_controller_offset       disablecontrolleroffset  bypass grip rotation
+ *  grip_rotation_left/right        gripleft/gripright    X,Y,Z in local degrees
  *  custom_app_id                   customappid           read, unused (platform loader's)
  *  -                               platformoption        read, unused (platform loader's)
  *  -                               configname            config file name (default overport.config)
@@ -29,6 +30,7 @@
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <limits.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,6 +137,21 @@ static bool json_flag(const cJSON *v, bool *out)
     return true;
 }
 
+static void parse_grip(const char *text, XrVector3f *out)
+{
+    float xyz[3];
+    for (int i = 0; i < 3; i++) {
+        char *end;
+        xyz[i] = strtof(text, &end);
+        if (end == text || !isfinite(xyz[i]) || fabsf(xyz[i]) > 180 || *end != (i == 2 ? 0 : ',')) {
+            xd_log(XD_WARN, "settings: ignoring invalid grip rotation, expected X,Y,Z in [-180,180]");
+            return;
+        }
+        text = end + 1;
+    }
+    *out = (XrVector3f){xyz[0], xyz[1], xyz[2]};
+}
+
 static void apply_json(const char *text)
 {
     char *copy = strdup(text);
@@ -169,6 +186,10 @@ static void apply_json(const char *text)
     FLAG("force_passthrough", force_passthrough)
     FLAG("disable_controller_offset", disable_controller_offset)
     FLAG("disable_parallel_views", disable_parallel_views)
+    if ((v = cJSON_GetObjectItemCaseSensitive(root, "grip_rotation_left")) && cJSON_IsString(v))
+        parse_grip(v->valuestring, &xd_cfg.grip_degrees[0]);
+    if ((v = cJSON_GetObjectItemCaseSensitive(root, "grip_rotation_right")) && cJSON_IsString(v))
+        parse_grip(v->valuestring, &xd_cfg.grip_degrees[1]);
     if ((v = cJSON_GetObjectItemCaseSensitive(root, "custom_app_id")) && cJSON_IsString(v))
         snprintf(xd_cfg.custom_app_id, sizeof xd_cfg.custom_app_id, "%s", v->valuestring);
 #undef INT
@@ -209,6 +230,8 @@ static void apply_properties(void)
     if (prop("disablespacewarp", v, sizeof v)) xd_cfg.disable_space_warp = atoi(v) != 0;
     if (prop("forcepassthrough", v, sizeof v)) xd_cfg.force_passthrough = atoi(v) != 0;
     if (prop("disablecontrolleroffset", v, sizeof v)) xd_cfg.disable_controller_offset = atoi(v) != 0;
+    if (prop("gripleft", v, sizeof v)) parse_grip(v, &xd_cfg.grip_degrees[0]);
+    if (prop("gripright", v, sizeof v)) parse_grip(v, &xd_cfg.grip_degrees[1]);
     if (prop("disableparallelviews", v, sizeof v)) xd_cfg.disable_parallel_views = atoi(v) != 0;
 }
 

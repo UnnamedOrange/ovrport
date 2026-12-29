@@ -13,9 +13,9 @@
  *     Any accepted alias makes the call succeed.
  * xrGetCurrentInteractionProfile reports the game's own profile when the
  * runtime picked an alias.
- * OVRPort also moves Pico action spaces by a fixed grip offset; that offset is
- * OVRPort's own calibration and is not reproduced here (no Pico grip offset).
+ * Track pose actions for optional per-hand Pico grip calibration.
  */
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,6 +53,133 @@ static const char *const k_left[][2] = {
     {"/user/hand/right/input/y/click", "/user/hand/left/input/y/click"},
     {"/user/hand/right/input/x/click", "/user/hand/left/input/x/click"},
 };
+
+/* Keep the union of accepted suggestions. If a pose might be aim or another
+ * input on any profile, leave it alone. Never infer a binding from the name. */
+typedef struct pose_action {
+    XrActionSet set;
+    XrAction action;
+    unsigned hands; /* bit 0: left grip, bit 1: right grip */
+    bool other;
+    struct pose_action *next;
+} pose_action;
+
+static pthread_mutex_t g_pose_lock = PTHREAD_MUTEX_INITIALIZER;
+static pose_action *g_poses;
+
+static bool track_poses(void)
+{
+    const XrVector3f *g = xd_cfg.grip_degrees;
+    return !xd_cfg.disable_controller_offset &&
+           (xd_cfg.verbose || g[0].x || g[0].y || g[0].z || g[1].x || g[1].y || g[1].z) &&
+           xd_is_pico_loader();
+}
+
+static void forget_poses(XrActionSet set, XrAction action)
+{
+    pthread_mutex_lock(&g_pose_lock);
+    for (pose_action **link = &g_poses; *link;) {
+        pose_action *p = *link;
+        if ((!set && !action) || (set && p->set == set) || (action && p->action == action)) {
+            *link = p->next;
+            free(p);
+        } else {
+            link = &p->next;
+        }
+    }
+    pthread_mutex_unlock(&g_pose_lock);
+}
+
+void xd_clear_pose_actions(void)
+{
+    forget_poses(XR_NULL_HANDLE, XR_NULL_HANDLE);
+}
+
+XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrDestroyActionSet(XrActionSet set)
+{
+    PFN_xrDestroyActionSet fn = NEXT(xrDestroyActionSet);
+    XrResult r = fn ? fn(set) : XR_ERROR_FUNCTION_UNSUPPORTED;
+    if (XR_SUCCEEDED(r) && set)
+        forget_poses(set, XR_NULL_HANDLE);
+    return r;
+}
+
+XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateAction(XrActionSet set, const XrActionCreateInfo *info, XrAction *out)
+{
+    PFN_xrCreateAction fn = NEXT(xrCreateAction);
+    XrResult r = fn ? fn(set, info, out) : XR_ERROR_FUNCTION_UNSUPPORTED;
+    if (XR_SUCCEEDED(r) && info && info->actionType == XR_ACTION_TYPE_POSE_INPUT && out &&
+        track_poses()) {
+        pose_action *p = calloc(1, sizeof *p);
+        if (!p)
+            return r;
+        p->set = set;
+        p->action = *out;
+        pthread_mutex_lock(&g_pose_lock);
+        p->next = g_poses;
+        g_poses = p;
+        pthread_mutex_unlock(&g_pose_lock);
+        xd_vlog("pose action %llx: %s", (unsigned long long)(uintptr_t)*out, info->actionName);
+    }
+    return r;
+}
+
+static void remember_bindings(XrInstance inst, const XrActionSuggestedBinding *bindings, uint32_t count)
+{
+    if (!track_poses())
+        return;
+    PFN_xrPathToString to_string = NEXT(xrPathToString);
+    if (!to_string)
+        return;
+    for (uint32_t i = 0; i < count; i++) {
+        char path[XR_MAX_PATH_LENGTH];
+        uint32_t len;
+        if (XR_FAILED(to_string(inst, bindings[i].binding, sizeof path, &len, path)))
+            path[0] = 0;
+        pthread_mutex_lock(&g_pose_lock);
+        for (pose_action *p = g_poses; p; p = p->next) {
+            if (p->action != bindings[i].action)
+                continue;
+            if (!strcmp(path, "/user/hand/left/input/grip/pose"))
+                p->hands |= 1;
+            else if (!strcmp(path, "/user/hand/right/input/grip/pose"))
+                p->hands |= 2;
+            else
+                p->other = true;
+            xd_vlog("pose binding %llx: %s", (unsigned long long)(uintptr_t)p->action, path);
+            break;
+        }
+        pthread_mutex_unlock(&g_pose_lock);
+    }
+}
+
+bool xd_grip_rotation(const XrActionSpaceCreateInfo *info, XrVector3f *degrees)
+{
+    if (!track_poses())
+        return false;
+
+    unsigned hands = 0;
+    pthread_mutex_lock(&g_pose_lock);
+    for (pose_action *p = g_poses; p; p = p->next)
+        if (p->action == info->action && !p->other)
+            hands = p->hands;
+    pthread_mutex_unlock(&g_pose_lock);
+
+    if (hands && info->subactionPath != XR_NULL_PATH) {
+        char path[XR_MAX_PATH_LENGTH];
+        uint32_t len;
+        PFN_xrPathToString to_string = NEXT(xrPathToString);
+        if (!to_string || XR_FAILED(to_string(xd_instance(), info->subactionPath, sizeof path, &len, path)))
+            return false;
+        hands &= !strcmp(path, "/user/hand/left") ? 1u : !strcmp(path, "/user/hand/right") ? 2u : 0u;
+    }
+    xd_vlog("pose space %llx: %s", (unsigned long long)(uintptr_t)info->action,
+            hands == 1 ? "left grip" : hands == 2 ? "right grip" : "no unique grip");
+    if (hands != 1 && hands != 2)
+        return false;
+    *degrees = xd_cfg.grip_degrees[hands - 1];
+    return degrees->x != 0 || degrees->y != 0 || degrees->z != 0;
+}
 
 XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
     XrInstance instance, const XrInteractionProfileSuggestedBinding *suggested)
@@ -119,6 +246,8 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
             used += (size_t)w;
     }
     XrResult r = fn(instance, &copy);
+    if (alias_ok || XR_SUCCEEDED(r))
+        remember_bindings(instance, b, kept);
     free(b);
     char key[96];
     snprintf(key, sizeof key, "suggest:%.60s:%d", profile, r);
@@ -147,6 +276,8 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrDestroyAction(XrAction action)
 {
     PFN_xrDestroyAction fn = NEXT(xrDestroyAction);
     XrResult r = fn ? fn(action) : XR_ERROR_FUNCTION_UNSUPPORTED;
+    if (XR_SUCCEEDED(r) && action)
+        forget_poses(XR_NULL_HANDLE, action);
     xd_trace("xrDestroyAction", r);
     return r;
 }

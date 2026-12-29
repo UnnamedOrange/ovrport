@@ -57,6 +57,10 @@ data class OverportConfig(
     var version: Int = 0,
     @SerialName("disable_controller_offset")
     var disableControllerOffset: Int = 0,
+    @SerialName("grip_rotation_left")
+    var gripRotationLeft: String = "0,0,0",
+    @SerialName("grip_rotation_right")
+    var gripRotationRight: String = "0,0,0",
     @SerialName("disable_parallel_views")
     var disableParallelViews: Int = 0,
     @SerialName("force_passthrough")

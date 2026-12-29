@@ -47,7 +47,7 @@ What a game and the runtime observe. "Answered locally" means the runtime is not
 | Views | Output structs are initialised; `suggested_texture_width/height` replace the recommended size when set. |
 | Swapchains | Usage flags keep colour, depth-stencil and sampled bits (storage, transfer, mutable format and input attachment are dropped). Vulkan format numbers passed by GLES games are translated. Oversized swapchains and formats without a GLES equivalent go to the runtime unchanged; nothing aborts. |
 | Frames | Known layer types (projection, quad, cube, cylinder, equirect, equirect2, FB and HTC passthrough) are kept, others dropped and logged. Layer chains keep colour scale/bias, image layout, alpha blend, secure content and layer settings; projection views keep only space-warp info (none with `disable_space_warp`). `force_passthrough` puts a passthrough layer first and alpha-blends the rest. Chain order is kept, NULL layers are skipped, a frame too large to rewrite is submitted unchanged. |
-| Bindings | Paths a Touch controller lacks are removed (dpad, view, bumper, squeeze/menu touch, proximity); right-hand X/Y/menu move to the left hand. Bindings are suggested again for alias profiles (Pico 4/4S/Neo 3 for Touch, Steam Frame and Touch Plus games; Touch for Steam Frame games). `xrGetCurrentInteractionProfile` reports the game's own profile when the runtime picked an alias. Action spaces are passed through unchanged (no grip offset). |
+| Bindings | Paths a Touch controller lacks are removed (dpad, view, bumper, squeeze/menu touch, proximity); right-hand X/Y/menu move to the left hand. Bindings are suggested again for alias profiles (Pico 4/4S/Neo 3 for Touch, Steam Frame and Touch Plus games; Touch for Steam Frame games). `xrGetCurrentInteractionProfile` reports the game's own profile when the runtime picked an alias. Pico grip rotation is opt-in and independent for each hand. |
 | Haptics | Vibration amplitude and frequency are scaled by the multipliers. `XR_FB_haptic_pcm` and `XR_FB_haptic_amplitude_envelope` are emulated as 100 Hz amplitude samples played as 10 ms vibrations; the player thread runs only while a pattern plays and stops with its session. |
 | Performance levels | `suggested_cpu_level` / `suggested_gpu_level` 1 to 4 replace the game's level; repeated requests are answered locally. |
 | Network | None. |
@@ -73,7 +73,8 @@ working.
 | `verbose_logging` | `verboselogging` | off | log first calls and failures of every hooked function, swapchain details |
 | `disable_space_warp` | `disablespacewarp` | off | strip space-warp info from frames |
 | `force_passthrough` | `forcepassthrough` | off | show passthrough behind the game |
-| `disable_controller_offset` | `disablecontrolleroffset` | off | accepted for compatibility, unused |
+| `disable_controller_offset` | `disablecontrolleroffset` | off | bypass both grip rotations |
+| `grip_rotation_left` / `grip_rotation_right` | `gripleft` / `gripright` | `0,0,0` | Pico grip rotation, a string of X,Y,Z degrees |
 | | `configname` | `overport.config` | base name of the settings file |
 
 Flags accept `true`/`false` or numbers in the file and numbers as properties. Example file:
@@ -85,6 +86,33 @@ Flags accept `true`/`false` or numbers in the file and numbers as properties. Ex
   "disable_space_warp": true
 }
 ```
+
+## Pico grip calibration
+
+Use the game's settings file for per-game calibration. For example, set
+`"grip_rotation_left": "5,0,0"` to try a five-degree pitch on the left controller.
+This is an example, not a measured device preset. Each angle must be finite
+and between -180 and 180 degrees. The dispatcher applies X, then Y, then Z
+in the grip frame before composing with the game's orientation offset.
+Translation and stereo rendering stay unchanged.
+
+For a temporary test, the following properties affect **all** apps using this
+dispatcher. Restart the game after changing them. A persistent property takes
+precedence over its debug counterpart.
+
+```sh
+adb shell setprop debug.sys.ovrport.verboselogging 1
+adb shell setprop debug.sys.ovrport.gripleft 5,0,0
+adb shell setprop debug.sys.ovrport.gripright 5,0,0
+adb logcat -s OpenXRDispatch
+```
+
+Inspect the `pose binding` and `pose space` lines. Rotation applies at action
+space creation only when accepted suggestions already identify a unique
+hand bound exclusively to `/input/grip/pose`. Aim, mixed and unknown bindings
+pass through. If a game uses one grip space for both the menu and a tool,
+the dispatcher cannot distinguish those uses. Set both triples to `0,0,0`
+to test without rotation, or clear the properties to return to file settings.
 
 ## Logging
 

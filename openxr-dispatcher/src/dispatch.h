@@ -61,6 +61,7 @@ typedef struct xd_settings {
     bool disable_space_warp;
     bool force_passthrough;
     bool disable_controller_offset;
+    XrVector3f grip_degrees[2]; /* left, right */
     bool disable_parallel_views;
     char custom_app_id[100];   /* read for compatibility, unused here */
     char platform_option[100]; /* read for compatibility, unused here */
@@ -114,6 +115,9 @@ extern bool xd_vulkan_session;      /* the session was created with a Vulkan bin
 extern void *xd_java_vm;
 extern void *xd_activity;
 void xd_android_init(void *vm, void *context);
+
+void xd_clear_pose_actions(void);
+bool xd_grip_rotation(const XrActionSpaceCreateInfo *info, XrVector3f *degrees);
 
 /* hook lookup for xrGetInstanceProcAddr: our implementation, or NULL */
 PFN_xrVoidFunction xd_hook(enum xd_fn_id id);

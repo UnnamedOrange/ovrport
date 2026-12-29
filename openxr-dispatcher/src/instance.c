@@ -239,8 +239,10 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrDestroyInstance(XrInstance instance)
 {
     PFN_xrDestroyInstance fn = NEXT(xrDestroyInstance);
     XrResult r = fn ? fn(instance) : XR_ERROR_FUNCTION_UNSUPPORTED;
-    if (instance == xd_instance())
+    if (instance == xd_instance()) {
+        xd_clear_pose_actions();
         xd_set_instance(XR_NULL_HANDLE);
+    }
     xd_trace("xrDestroyInstance", r);
     return r;
 }

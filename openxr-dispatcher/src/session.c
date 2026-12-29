@@ -352,12 +352,33 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateReferenceSpace(XrSession sessio
     return r;
 }
 
+static XrQuaternionf quat_mul(XrQuaternionf a, XrQuaternionf b);
+
+static XrQuaternionf grip_rotation(XrVector3f degrees)
+{
+    const float k = 0.00872664626f; /* pi / 360: degrees to half angles */
+    XrQuaternionf x = {sinf(degrees.x * k), 0, 0, cosf(degrees.x * k)};
+    XrQuaternionf y = {0, sinf(degrees.y * k), 0, cosf(degrees.y * k)};
+    XrQuaternionf z = {0, 0, sinf(degrees.z * k), cosf(degrees.z * k)};
+    return quat_mul(z, quat_mul(y, x));
+}
+
 XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(XrSession session, const XrActionSpaceCreateInfo *info,
                                                             XrSpace *space)
 {
     PFN_xrCreateActionSpace fn = NEXT(xrCreateActionSpace);
     if (!fn)
         return XR_ERROR_FUNCTION_UNSUPPORTED;
+    /* Apply once in grip coordinates, preserving the game's translation and
+     * orientation offset. The runtime handles all subsequent space queries. */
+    XrActionSpaceCreateInfo adjusted;
+    XrVector3f degrees;
+    if (info && xd_grip_rotation(info, &degrees)) {
+        adjusted = *info;
+        adjusted.poseInActionSpace.orientation = quat_mul(grip_rotation(degrees), info->poseInActionSpace.orientation);
+        info = &adjusted;
+        xd_vlog("grip rotation: %g,%g,%g degrees", degrees.x, degrees.y, degrees.z);
+    }
     XrResult r = fn(session, info, space);
     xd_trace("xrCreateActionSpace", r);
     return r;

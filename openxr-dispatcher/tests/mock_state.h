@@ -22,6 +22,7 @@ typedef struct {
     uint32_t touch_bindings;
     char touch_paths[16][XR_MAX_PATH_LENGTH];
     XrPath current_profile;
+    XrActionSpaceCreateInfo action_space;
     XrHapticVibration last_vibration;
     XrPerfSettingsDomainEXT perf_domain;
     XrPerfSettingsLevelEXT perf_level;
