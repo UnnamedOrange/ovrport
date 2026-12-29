@@ -75,6 +75,8 @@ working.
 | `force_passthrough` | `forcepassthrough` | off | show passthrough behind the game |
 | `disable_controller_offset` | `disablecontrolleroffset` | off | bypass both grip rotations |
 | `grip_rotation_left` / `grip_rotation_right` | `gripleft` / `gripright` | `0,0,0` | Pico grip rotation, a string of X,Y,Z degrees |
+| `controllers_only` | | off | hide bare hand tracking and hand interaction extensions for this app |
+| `rotate_aim_instead` | | off | apply the rotation to aim instead of grip, including any shared pointer |
 | | `configname` | `overport.config` | base name of the settings file |
 
 Flags accept `true`/`false` or numbers in the file and numbers as properties. Example file:
@@ -109,7 +111,7 @@ adb logcat -s OpenXRDispatch
 
 Inspect the `pose binding` and `pose space` lines. Rotation applies at action
 space creation only when accepted suggestions already identify a unique
-hand bound exclusively to `/input/grip/pose`. Aim, mixed and unknown bindings
+hand bound exclusively to the selected input. By default this is `/input/grip/pose`. By default aim, mixed and unknown bindings
 pass through. If a game uses one grip space for both the menu and a tool,
 the dispatcher cannot distinguish those uses. Set both triples to `0,0,0`
 to test without rotation, or clear the properties to return to file settings.

@@ -26,15 +26,21 @@ cat > "$store/data/test_pkg/files/liboverport.config.so" <<'JSON'
   "database": [] }
 JSON
 ln -sf libmock_next.so "$out/libmock_pico.so"
-for mode in generic calibrated disabled zero; do
+for mode in generic calibrated disabled zero controllers; do
   mock="$out/libmock_pico.so"
   left=90,0,0 right=NaN,0,0 disabled=0
+  cfg=overport.config
   case "$mode" in
     generic) mock="$out/libmock_next.so" ;;
     disabled) disabled=1 ;;
     zero) left=0,0,0 right=0,0,0 ;;
+    controllers)
+      cfg=controllers
+      sed '/"version": 1,/a\
+  "controllers_only":true, "rotate_aim_instead":true,
+' "$store/data/test_pkg/files/liboverport.config.so" > "$store/data/test_pkg/files/libcontrollers.so" ;;
   esac
-  OVERPORT_FORCE_LOADER_PATH="$mock" XD_PACKAGE=test_pkg XD_STORAGE="$store" \
+  XD_PROP_debug_sys_ovrport_configname="$cfg" OVERPORT_FORCE_LOADER_PATH="$mock" XD_PACKAGE=test_pkg XD_STORAGE="$store" \
   XD_PROP_debug_sys_ovrport_fixedtexturewidth=1440 XD_PROP_debug_sys_ovrport_cpulevel=2 \
   XD_PROP_debug_sys_ovrport_gripleft="$left" XD_PROP_debug_sys_ovrport_gripright="$right" \
   XD_PROP_debug_sys_ovrport_disablecontrolleroffset="$disabled" \

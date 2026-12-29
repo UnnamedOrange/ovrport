@@ -61,6 +61,8 @@ typedef struct xd_settings {
     bool disable_space_warp;
     bool force_passthrough;
     bool disable_controller_offset;
+    bool controllers_only; /* opt out of hand tracking for this application */
+    bool rotate_aim_instead; /* games using the aim pose for held tools */
     XrVector3f grip_degrees[2]; /* left, right */
     bool disable_parallel_views;
     char custom_app_id[100];   /* read for compatibility, unused here */

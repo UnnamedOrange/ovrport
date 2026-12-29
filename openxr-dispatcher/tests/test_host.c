@@ -64,7 +64,7 @@ static XrPath path(XrInstance inst, const char *s)
     return p;
 }
 
-static void test_grip(XrInstance inst, XrSession session, bool enabled)
+static void test_grip(XrInstance inst, XrSession session, bool enabled, bool aim_only)
 {
     XrActionSet set = (XrActionSet)(uintptr_t)0x404;
     XrActionCreateInfo ci = {XR_TYPE_ACTION_CREATE_INFO, NULL, "pose", XR_ACTION_TYPE_POSE_INPUT};
@@ -100,7 +100,7 @@ static void test_grip(XrInstance inst, XrSession session, bool enabled)
     CHECK(fabsf(mock->action_space.poseInActionSpace.orientation.y + (enabled ? h : 0)) < 1e-5f);
     space.action = aim;
     CHECK(FN(xrCreateActionSpace)(session, &space, &out) == XR_SUCCESS);
-    CHECK(mock->action_space.poseInActionSpace.orientation.w == 1); /* aim */
+    CHECK(fabsf(mock->action_space.poseInActionSpace.orientation.y + (aim_only ? h : 0)) < 1e-5f); /* aim */
     space.action = grip;
     space.subactionPath = path(inst, "/user/hand/left");
     space.poseInActionSpace.orientation = (XrQuaternionf){0, 0, h, h};
@@ -144,21 +144,24 @@ int main(int argc, char **argv)
 
     uint32_t n = 0;
     CHECK(FN(xrEnumerateInstanceExtensionProperties)(NULL, 0, &n, NULL) == XR_SUCCESS);
-    CHECK(n == 66); /* 65 Quest extensions + XR_VALVE_frame_controller_interaction */
+    bool controllers = argc > 3 && !strcmp(argv[3], "controllers");
+    CHECK(controllers ? n < 66 && n > 50 : n == 66);
     XrExtensionProperties *props = calloc(n, sizeof *props);
     CHECK(FN(xrEnumerateInstanceExtensionProperties)(NULL, n, &n, props) == XR_SUCCESS);
     CHECK(!strcmp(props[0].extensionName, "XR_FB_common_events"));
-    CHECK(!strcmp(props[64].extensionName, "XR_META_body_tracking_fidelity"));
-    CHECK(!strcmp(props[65].extensionName, "XR_VALVE_frame_controller_interaction"));
+    for (uint32_t i = 0; controllers && i < n; i++)
+        CHECK(!strstr(props[i].extensionName, "_hand_"));
+    CHECK(!strcmp(props[n - 2].extensionName, "XR_META_body_tracking_fidelity"));
+    CHECK(!strcmp(props[n - 1].extensionName, "XR_VALVE_frame_controller_interaction"));
     CHECK(FN(xrEnumerateInstanceExtensionProperties)(NULL, 3, &n, props) == XR_ERROR_SIZE_INSUFFICIENT);
     free(props);
 
     /* ---- instance: dropped/added extensions, Android info, 1.1 -> 1.0 retry */
-    const char *want[] = {"XR_FB_body_tracking", "XR_KHR_opengl_es_enable", "XR_FB_passthrough"};
+    const char *want[] = {"XR_FB_body_tracking", "XR_KHR_opengl_es_enable", "XR_FB_passthrough", "XR_EXT_hand_tracking"};
     XrInstanceCreateInfo ci = {XR_TYPE_INSTANCE_CREATE_INFO};
     snprintf(ci.applicationInfo.applicationName, sizeof ci.applicationInfo.applicationName, "test");
     ci.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 1, 40);
-    ci.enabledExtensionCount = 3;
+    ci.enabledExtensionCount = controllers ? 4 : 3;
     ci.enabledExtensionNames = want;
     XrInstance inst = XR_NULL_HANDLE;
     CHECK(FN(xrCreateInstance)(&ci, &inst) == XR_SUCCESS);
@@ -166,6 +169,7 @@ int main(int argc, char **argv)
     CHECK(mock->create_calls == 2 && XR_VERSION_MINOR(mock->api_version) == 0);
     CHECK(has_ext("XR_KHR_opengl_es_enable") && has_ext("XR_FB_passthrough") && has_ext("XR_EXT_local_floor"));
     CHECK(!has_ext("XR_FB_body_tracking"));
+    CHECK(!has_ext("XR_EXT_hand_tracking"));
     CHECK(mock->android_chained == 1);
     CHECK(fake_log_count("not offered by the runtime, not enabled: XR_FB_body_tracking") == 1);
 
@@ -196,7 +200,7 @@ int main(int argc, char **argv)
     XrSystemProperties sp = {XR_TYPE_SYSTEM_PROPERTIES, &ht};
     CHECK(FN(xrGetSystemProperties)(inst, 1, &sp) == XR_SUCCESS);
     CHECK(!strcmp(sp.systemName, "Oculus Quest2") && sp.vendorId == 0x2833);
-    CHECK(ht.supportsHandTracking && kb.supportsVirtualKeyboard && hid.id.data[0] == 0 && hid.id.data[15] == 0);
+    CHECK(ht.supportsHandTracking == !controllers && kb.supportsVirtualKeyboard && hid.id.data[0] == 0 && hid.id.data[15] == 0);
     CHECK(mock->system_props_next == &ht); /* not a Pico runtime: the chain reaches it */
 
     XrEventDataBuffer ev = {XR_TYPE_EVENT_DATA_BUFFER};
@@ -422,7 +426,7 @@ int main(int argc, char **argv)
     CHECK(consumed == 0);
 
     CHECK(FN(xrDestroyAction)(act) == XR_ERROR_HANDLE_INVALID);
-    test_grip(inst, session, argc > 3 && !strcmp(argv[3], "calibrated"));
+    test_grip(inst, session, argc > 3 && !strcmp(argv[3], "calibrated"), controllers);
     CHECK(FN(xrDestroyInstance)(inst) == XR_SUCCESS);
     CHECK(FN(xrCreateInstance)(&ci, &inst) == XR_SUCCESS);
     ev.type = XR_TYPE_EVENT_DATA_BUFFER;

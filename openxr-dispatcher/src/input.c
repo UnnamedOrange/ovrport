@@ -54,12 +54,12 @@ static const char *const k_left[][2] = {
     {"/user/hand/right/input/x/click", "/user/hand/left/input/x/click"},
 };
 
-/* Keep the union of accepted suggestions. If a pose might be aim or another
+/* Keep the union of accepted suggestions. If a pose might be a different
  * input on any profile, leave it alone. Never infer a binding from the name. */
 typedef struct pose_action {
     XrActionSet set;
     XrAction action;
-    unsigned hands; /* bit 0: left grip, bit 1: right grip */
+    unsigned hands; /* bit 0: left, bit 1: right */
     bool other;
     struct pose_action *next;
 } pose_action;
@@ -128,6 +128,8 @@ static void remember_bindings(XrInstance inst, const XrActionSuggestedBinding *b
 {
     if (!track_poses())
         return;
+    const char *left = xd_cfg.rotate_aim_instead ? "/user/hand/left/input/aim/pose" : "/user/hand/left/input/grip/pose";
+    const char *right = xd_cfg.rotate_aim_instead ? "/user/hand/right/input/aim/pose" : "/user/hand/right/input/grip/pose";
     PFN_xrPathToString to_string = NEXT(xrPathToString);
     if (!to_string)
         return;
@@ -140,9 +142,9 @@ static void remember_bindings(XrInstance inst, const XrActionSuggestedBinding *b
         for (pose_action *p = g_poses; p; p = p->next) {
             if (p->action != bindings[i].action)
                 continue;
-            if (!strcmp(path, "/user/hand/left/input/grip/pose"))
+            if (!strcmp(path, left))
                 p->hands |= 1;
-            else if (!strcmp(path, "/user/hand/right/input/grip/pose"))
+            else if (!strcmp(path, right))
                 p->hands |= 2;
             else
                 p->other = true;
@@ -173,8 +175,8 @@ bool xd_grip_rotation(const XrActionSpaceCreateInfo *info, XrVector3f *degrees)
             return false;
         hands &= !strcmp(path, "/user/hand/left") ? 1u : !strcmp(path, "/user/hand/right") ? 2u : 0u;
     }
-    xd_vlog("pose space %llx: %s", (unsigned long long)(uintptr_t)info->action,
-            hands == 1 ? "left grip" : hands == 2 ? "right grip" : "no unique grip");
+    xd_vlog("pose space %llx: %s %s", (unsigned long long)(uintptr_t)info->action,
+            hands == 1 ? "left" : hands == 2 ? "right" : "no unique", xd_cfg.rotate_aim_instead ? "aim" : "grip");
     if (hands != 1 && hands != 2)
         return false;
     *degrees = xd_cfg.grip_degrees[hands - 1];
@@ -195,6 +197,10 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
     char profile[XR_MAX_PATH_LENGTH] = "", path[XR_MAX_PATH_LENGTH];
     uint32_t len = 0;
     to_string(instance, suggested->interactionProfile, sizeof profile, &len, profile);
+
+    if (xd_cfg.controllers_only && (!strcmp(profile, "/interaction_profiles/microsoft/hand_interaction") ||
+                                    !strcmp(profile, "/interaction_profiles/ext/hand_interaction_ext")))
+        return XR_ERROR_PATH_UNSUPPORTED;
 
     uint32_t n = suggested->countSuggestedBindings, kept = 0, moved = 0;
     XrActionSuggestedBinding *b = calloc(n ? n : 1, sizeof *b);

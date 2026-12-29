@@ -101,6 +101,16 @@ static void log_runtime_extensions(void)
            xd_runtime_bd);
 }
 
+/* Apply the same per-game policy to the advertised list and the requested
+ * extensions, including extensions contributed by the native runtime. */
+static bool hide_hand_extension(const char *name)
+{
+    return xd_cfg.controllers_only &&
+           (strstr(name, "_hand_tracking") || strstr(name, "_hand_interaction") ||
+            strstr(name, "_hand_joints_") || !strcmp(name, "XR_META_simultaneous_hands_and_controllers") ||
+            !strcmp(name, "XR_FB_passthrough_keyboard_hands"));
+}
+
 XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateInstanceExtensionProperties(const char *layer, uint32_t capacity,
                                                                                uint32_t *count,
                                                                                XrExtensionProperties *props)
@@ -124,12 +134,13 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrEnumerateInstanceExtensionProperties(
         n++;                                                                    \
     } while (0)
     for (size_t i = 0; i < QUEST_EXT_COUNT; i++)
-        EMIT(k_quest_extensions[i].name, k_quest_extensions[i].version);
+        if (!hide_hand_extension(k_quest_extensions[i].name))
+            EMIT(k_quest_extensions[i].name, k_quest_extensions[i].version);
     for (uint32_t i = 0; rt && i < rt_count; i++) {
         bool listed = false;
         for (size_t j = 0; j < QUEST_EXT_COUNT && !listed; j++)
             listed = !strcmp(rt[i].extensionName, k_quest_extensions[j].name);
-        if (!listed)
+        if (!listed && !hide_hand_extension(rt[i].extensionName))
             EMIT(rt[i].extensionName, rt[i].extensionVersion);
     }
 #undef EMIT
@@ -190,6 +201,8 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(const XrInstanceCreate
     for (uint32_t i = 0; i < info->enabledExtensionCount; i++) {
         const char *ext = info->enabledExtensionNames[i];
         if (!ext)
+            continue;
+        if (hide_hand_extension(ext))
             continue;
         if (xd_runtime_has_extension(ext)) {
             if (!requested(names, kept, ext))
@@ -294,7 +307,7 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrGetSystemProperties(XrInstance instan
     for (XrBaseOutStructure *p = chain; p; p = p->next) {
         switch ((int)p->type) {
         case XR_TYPE_SYSTEM_HAND_TRACKING_PROPERTIES_EXT:
-            ((XrSystemHandTrackingPropertiesEXT *)p)->supportsHandTracking = XR_TRUE;
+            ((XrSystemHandTrackingPropertiesEXT *)p)->supportsHandTracking = xd_cfg.controllers_only ? XR_FALSE : XR_TRUE;
             break;
         case XR_TYPE_SYSTEM_BODY_TRACKING_PROPERTIES_FB:
             ((XrSystemBodyTrackingPropertiesFB *)p)->supportsBodyTracking = XR_TRUE;

@@ -382,7 +382,8 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateActionSpace(XrSession session, 
         adjusted = *info;
         adjusted.poseInActionSpace.orientation = quat_mul(grip_rotation(degrees), info->poseInActionSpace.orientation);
         info = &adjusted;
-        xd_vlog("grip rotation: %g,%g,%g degrees", degrees.x, degrees.y, degrees.z);
+        xd_vlog("%s rotation: %g,%g,%g degrees", xd_cfg.rotate_aim_instead ? "aim" : "grip",
+                degrees.x, degrees.y, degrees.z);
     }
     XrResult r = fn(session, info, space);
     xd_trace("xrCreateActionSpace", r);

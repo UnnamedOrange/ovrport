@@ -185,6 +185,8 @@ static void apply_json(const char *text)
     FLAG("disable_space_warp", disable_space_warp)
     FLAG("force_passthrough", force_passthrough)
     FLAG("disable_controller_offset", disable_controller_offset)
+    FLAG("controllers_only", controllers_only)
+    FLAG("rotate_aim_instead", rotate_aim_instead)
     FLAG("disable_parallel_views", disable_parallel_views)
     if ((v = cJSON_GetObjectItemCaseSensitive(root, "grip_rotation_left")) && cJSON_IsString(v))
         parse_grip(v->valuestring, &xd_cfg.grip_degrees[0]);
@@ -261,6 +263,7 @@ static void settings_init(void)
     } else
         snprintf(xd_cfg.source, sizeof xd_cfg.source, "defaults (no lib%s.so)", xd_cfg.config_name);
     apply_properties();
+    xd_vlog("input: controllers_only=%d rotate_aim_instead=%d", xd_cfg.controllers_only, xd_cfg.rotate_aim_instead);
     if (xd_cfg.cpu_level < 0 || xd_cfg.cpu_level > 4) xd_cfg.cpu_level = 0;
     if (xd_cfg.gpu_level < 0 || xd_cfg.gpu_level > 4) xd_cfg.gpu_level = 0;
     if (xd_cfg.texture_width < 0) xd_cfg.texture_width = 0;
