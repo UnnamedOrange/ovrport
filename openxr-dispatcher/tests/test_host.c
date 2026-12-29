@@ -381,7 +381,13 @@ int main(int argc, char **argv)
     XrHapticActionInfo hi = {XR_TYPE_HAPTIC_ACTION_INFO, NULL, act, 0};
     XrHapticVibration vib = {XR_TYPE_HAPTIC_VIBRATION, NULL, 10000000, 160.0f, 0.8f};
     CHECK(FN(xrApplyHapticFeedback)(session, &hi, (const XrHapticBaseHeader *)&vib) == XR_SUCCESS);
-    CHECK(fabsf(mock->last_vibration.amplitude - 0.4f) < 1e-6f && mock->last_vibration.frequency == 160.0f);
+    bool pico = argc > 3 && strcmp(argv[3], "generic");
+    CHECK(fabsf(mock->last_vibration.amplitude - 0.4f) < 1e-6f);
+    CHECK(mock->last_vibration.frequency == (pico ? XR_FREQUENCY_UNSPECIFIED : 160.0f));
+    vib.duration = XR_MIN_HAPTIC_DURATION;
+    CHECK(FN(xrApplyHapticFeedback)(session, &hi, (const XrHapticBaseHeader *)&vib) == XR_SUCCESS);
+    CHECK(mock->last_vibration.duration == (pico ? 10000000 : XR_MIN_HAPTIC_DURATION));
+    CHECK(vib.frequency == 160.0f && vib.duration == XR_MIN_HAPTIC_DURATION);
     float pcm_buf[1000];
     for (int i = 0; i < 1000; i++)
         pcm_buf[i] = -0.5f; /* abs() makes it 0.5 */
@@ -402,8 +408,25 @@ int main(int argc, char **argv)
     nanosleep(&ts, NULL);
     CHECK(mock->haptic_calls == before); /* stopped */
 
+    /* A 6 ms impact with zero endpoints must reach the controller. */
+    float pulse[] = {0.0f, -0.75f, 0.0f};
+    pcm.buffer = pulse;
+    pcm.bufferSize = 3;
+    pcm.sampleRate = 500.0f;
+    CHECK(FN(xrApplyHapticFeedback)(session, &hi, (const XrHapticBaseHeader *)&pcm) == XR_SUCCESS && consumed == 3);
+    nanosleep(&ts, NULL);
+    CHECK(mock->haptic_calls == before + 1 && fabsf(mock->last_vibration.amplitude - 0.375f) < 1e-6f);
+    CHECK(mock->last_vibration.frequency == (pico ? XR_FREQUENCY_UNSPECIFIED : 500.0f));
+    pcm.sampleRate = 0;
+    CHECK(FN(xrApplyHapticFeedback)(session, &hi, (const XrHapticBaseHeader *)&pcm) == XR_ERROR_VALIDATION_FAILURE);
+    CHECK(consumed == 0);
+
     CHECK(FN(xrDestroyAction)(act) == XR_ERROR_HANDLE_INVALID);
     test_grip(inst, session, argc > 3 && !strcmp(argv[3], "calibrated"));
+    CHECK(FN(xrDestroyInstance)(inst) == XR_SUCCESS);
+    CHECK(FN(xrCreateInstance)(&ci, &inst) == XR_SUCCESS);
+    ev.type = XR_TYPE_EVENT_DATA_BUFFER;
+    CHECK(FN(xrPollEvent)(inst, &ev) == XR_SUCCESS && ev.type == (XrStructureType)1000075000);
     CHECK(FN(xrDestroyInstance)(inst) == XR_SUCCESS);
     printf("%s (%d failures)\n", failures ? "FAILED" : "PASSED", failures);
     return failures ? 1 : 0;

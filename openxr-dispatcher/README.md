@@ -42,13 +42,13 @@ What a game and the runtime observe. "Answered locally" means the runtime is not
 | `XR_META_headset_id` | All zeros, meaning "unknown headset". |
 | Answered locally | Foveation profiles (`xrCreate/DestroyFoveationProfileFB`), swapchain state (`xrUpdateSwapchainFB`, `xrGetSwapchainStateFB`), `xrSetAndroidApplicationThreadKHR`, the `XR_META_performance_metrics` functions, `xrGetDeviceSampleRateFB` (500 Hz, the haptics emulation rate) and `xrGetRecommendedLayerResolutionMETA` (1504x1504, the Quest 2 default view size). Quest titles call these every frame or treat a failure as fatal, and they have no meaning on other runtimes. |
 | Fallbacks | When the runtime fails or lacks them: `xrGetOpenGLESGraphicsRequirementsKHR` (GLES 3.0 to 3.2), the Vulkan instance/device extension lists, `xrEnumerateColorSpacesFB` (UNMANAGED), `xrSetColorSpaceFB` (success). `xrGetHandMeshFB` clamps invalid joint parents. |
-| Events | `xrPollEvent` delivers one "headset mounted" event first; runtime errors become `XR_EVENT_UNAVAILABLE`. |
+| Events | `xrPollEvent` delivers one initial "headset mounted" event per instance. Runtime errors become `XR_EVENT_UNAVAILABLE`. |
 | Reference spaces | `LOCAL_FLOOR` and Meta's types 1000043000 to 1000043004 become native `LOCAL_FLOOR` (floor types) or `LOCAL` when the runtime has `XR_EXT_local_floor`; otherwise `LOCAL` lowered by the head height above the `STAGE` floor (1.7 m when that is implausible). `xrLocateSpace` treats time 0 as "now". |
 | Views | Output structs are initialised; `suggested_texture_width/height` replace the recommended size when set. |
 | Swapchains | Usage flags keep colour, depth-stencil and sampled bits (storage, transfer, mutable format and input attachment are dropped). Vulkan format numbers passed by GLES games are translated. Oversized swapchains and formats without a GLES equivalent go to the runtime unchanged; nothing aborts. |
 | Frames | Known layer types (projection, quad, cube, cylinder, equirect, equirect2, FB and HTC passthrough) are kept, others dropped and logged. Layer chains keep colour scale/bias, image layout, alpha blend, secure content and layer settings; projection views keep only space-warp info (none with `disable_space_warp`). `force_passthrough` puts a passthrough layer first and alpha-blends the rest. Chain order is kept, NULL layers are skipped, a frame too large to rewrite is submitted unchanged. |
 | Bindings | Paths a Touch controller lacks are removed (dpad, view, bumper, squeeze/menu touch, proximity); right-hand X/Y/menu move to the left hand. Bindings are suggested again for alias profiles (Pico 4/4S/Neo 3 for Touch, Steam Frame and Touch Plus games; Touch for Steam Frame games). `xrGetCurrentInteractionProfile` reports the game's own profile when the runtime picked an alias. Pico grip rotation is opt-in and independent for each hand. |
-| Haptics | Vibration amplitude and frequency are scaled by the multipliers. `XR_FB_haptic_pcm` and `XR_FB_haptic_amplitude_envelope` are emulated as 100 Hz amplitude samples played as 10 ms vibrations; the player thread runs only while a pattern plays and stops with its session. |
+| Haptics | Pico uses the default controller frequency and a 10 ms minimum for nonzero taps. The amplitude multiplier applies to all devices. `XR_FB_haptic_pcm` and `XR_FB_haptic_amplitude_envelope` are converted into 10 ms pulses using the peak amplitude in each downsampled interval. Ending a session cancels its queued pulses. |
 | Performance levels | `suggested_cpu_level` / `suggested_gpu_level` 1 to 4 replace the game's level; repeated requests are answered locally. |
 | Network | None. |
 
@@ -69,7 +69,7 @@ working.
 | `suggested_texture_width` / `suggested_texture_height` | `fixedtexturewidth` / `fixedtextureheight` | 0 (runtime's size) | recommended eye-buffer size |
 | `suggested_cpu_level` / `suggested_gpu_level` | `cpulevel` / `gpulevel` | 0 (game's choice) | 1 to 4 = power saving to boost |
 | `vibration_multiplier` | `vibromultiplier` | 1.0 | haptic amplitude factor |
-| `vibration_frequency_multiplier` | `vibrofreqmultiplier` | 1.0 | haptic frequency factor |
+| `vibration_frequency_multiplier` | `vibrofreqmultiplier` | 1.0 | haptic frequency factor (ignored on Pico) |
 | `verbose_logging` | `verboselogging` | off | log first calls and failures of every hooked function, swapchain details |
 | `disable_space_warp` | `disablespacewarp` | off | strip space-warp info from frames |
 | `force_passthrough` | `forcepassthrough` | off | show passthrough behind the game |

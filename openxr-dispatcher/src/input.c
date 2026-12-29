@@ -206,6 +206,8 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrSuggestInteractionProfileBindings(
             b[kept++] = one;
             continue;
         }
+        if (xd_cfg.verbose && strstr(path, "/output/haptic"))
+            xd_vlog("haptic binding %llx: %s (%s)", (unsigned long long)(uintptr_t)one.action, path, SHORT(profile));
         bool removed = false;
         for (size_t k = 0; k < sizeof k_removed / sizeof k_removed[0] && !removed; k++)
             removed = strstr(path, k_removed[k]) != NULL;

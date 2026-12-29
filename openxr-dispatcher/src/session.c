@@ -221,6 +221,7 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateSession(XrInstance instance, co
     if (XR_FAILED(r) || !session)
         return r;
     g_session = *session;
+    __atomic_store_n(&g_last_predicted, 0, __ATOMIC_RELAXED);
     g_last_level[0] = g_last_level[1] = 0x7fffffff;
     if (xd_cfg.cpu_level > 0)
         xd_xrPerfSettingsSetPerformanceLevelEXT(*session, XR_PERF_SETTINGS_DOMAIN_CPU_EXT, 0);
@@ -249,6 +250,10 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrEndSession(XrSession session)
         pause(xd_pt);
     PFN_xrEndSession fn = NEXT(xrEndSession);
     XrResult r = fn ? fn(session) : XR_ERROR_FUNCTION_UNSUPPORTED;
+    if (XR_SUCCEEDED(r)) {
+        xd_haptics_session_destroyed(session);
+        __atomic_store_n(&g_last_predicted, 0, __ATOMIC_RELAXED);
+    }
     xd_trace("xrEndSession", r);
     return r;
 }

@@ -194,6 +194,18 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrEndFrame(XrSession session, const XrF
         fixed.layerCount = count;
         r = fn(session, &fixed);
     }
+    if (xd_cfg.verbose && XR_SUCCEEDED(r) && !g_arena.full) {
+        static bool projection_seen;
+        if (!projection_seen) {
+            for (uint32_t i = 0; i < count; i++) {
+                if (layers[i]->type != XR_TYPE_COMPOSITION_LAYER_PROJECTION)
+                    continue;
+                projection_seen = true;
+                xd_log(XD_INFO, "first projection submitted: %u layers, result %s", count, xd_result_name(r));
+                break;
+            }
+        }
+    }
     pthread_mutex_unlock(&g_frame_lock);
     if (XR_FAILED(r)) {
         char key[48];

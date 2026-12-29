@@ -29,6 +29,7 @@
 #include "hooks.h"
 
 bool xd_runtime_local_floor, xd_runtime_bd;
+static int g_mount_sent;
 void *xd_java_vm, *xd_activity;
 
 /* -------------------------------------------------------------- extensions */
@@ -228,8 +229,11 @@ XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrCreateInstance(const XrInstanceCreate
         xd_log(XD_INFO, "xrCreateInstance: retried as OpenXR 1.0 -> %s", xd_result_name(r));
     }
     free(names);
-    if (XR_SUCCEEDED(r))
+    if (XR_SUCCEEDED(r)) {
+        /* A recreated instance needs its own initial mount notification. */
+        __atomic_store_n(&g_mount_sent, 0, __ATOMIC_RELEASE);
         xd_set_instance(*instance);
+    }
     xd_log(XD_INFO, "xrCreateInstance(%s, %u of %u extensions) -> %s", info->applicationInfo.applicationName, kept,
            info->enabledExtensionCount, xd_result_name(r));
     return r;
@@ -337,8 +341,6 @@ XRAPI_ATTR XrResult XRAPI_CALL xd_xrGetRecommendedLayerResolutionMETA(XrSession 
 }
 
 /* ------------------------------------------------------------------ events */
-
-static int g_mount_sent;
 
 XD_EXPORT XRAPI_ATTR XrResult XRAPI_CALL xrPollEvent(XrInstance instance, XrEventDataBuffer *event)
 {
